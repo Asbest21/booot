@@ -100,9 +100,6 @@ async def main() -> None:
     logger.info("Инициализация базы данных…")
     await db.connect()
 
-    # Прокси для Telegram API (замените порт/учётные данные при необходимости)
-    session = AiohttpSession(
-        proxy="http://happ-http:uYOJPOwdTSzW@127.0.0.1:10809"
     )
 
     bot = Bot(
