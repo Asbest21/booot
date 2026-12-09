@@ -2,13 +2,12 @@ from __future__ import annotations
 
 import asyncio
 from datetime import datetime, timezone
+from pathlib import Path
 from typing import Any, Optional
 
 import aiosqlite
 
 from config import settings
-from pathlib import Path
-
 
 
 SCHEMA = """
@@ -87,6 +86,14 @@ class Database:
         data_dir.mkdir(parents=True, exist_ok=True)
         self.path = path or str(data_dir / "bot.db")
 
+        # Соединение и лок создаются в connect(), чтобы избежать привязки
+        # asyncio.Lock к event loop на этапе импорта модуля.
+        self._conn: Optional[aiosqlite.Connection] = None
+        self._lock: Optional[asyncio.Lock] = None
+
+    # ─────────────────────────────────────────────────────────
+    # Подключение
+    # ─────────────────────────────────────────────────────────
     async def connect(self) -> None:
         self._conn = await aiosqlite.connect(self.path)
         self._conn.row_factory = aiosqlite.Row
@@ -95,6 +102,8 @@ class Database:
         await self._conn.executescript(SCHEMA)
         await self._conn.commit()
         await self._migrate()
+        # Создаём лок внутри работающего event loop
+        self._lock = asyncio.Lock()
 
     async def _migrate(self) -> None:
         """Добавляет новые колонки в существующую БД (если таблица users уже была)."""
@@ -114,6 +123,7 @@ class Database:
         if self._conn is not None:
             await self._conn.close()
             self._conn = None
+        self._lock = None
 
     @property
     def conn(self) -> aiosqlite.Connection:
@@ -121,19 +131,25 @@ class Database:
             raise RuntimeError("Database is not connected. Call connect() first.")
         return self._conn
 
+    @property
+    def lock(self) -> asyncio.Lock:
+        if self._lock is None:
+            raise RuntimeError("Database is not connected. Call connect() first.")
+        return self._lock
+
     # ─── Низкоуровневые помощники ───
     async def _fetchone(self, sql: str, params: tuple = ()) -> Optional[aiosqlite.Row]:
-        async with self._lock:
+        async with self.lock:
             async with self.conn.execute(sql, params) as cur:
                 return await cur.fetchone()
 
     async def _fetchall(self, sql: str, params: tuple = ()) -> list[aiosqlite.Row]:
-        async with self._lock:
+        async with self.lock:
             async with self.conn.execute(sql, params) as cur:
                 return list(await cur.fetchall())
 
     async def _execute(self, sql: str, params: tuple = ()) -> int:
-        async with self._lock:
+        async with self.lock:
             cur = await self.conn.execute(sql, params)
             await self.conn.commit()
             return cur.lastrowid or 0
@@ -152,7 +168,7 @@ class Database:
         user_id: int,
         username: str | None,
         full_name: str,
-        free_requests: int = 3, # <--- вот тут 3
+        free_requests: int = 3,
     ) -> None:
         now = _now()
         month = _current_month()
@@ -223,16 +239,14 @@ class Database:
                 (FREE_REQUESTS_PER_MONTH, current, user_id),
             )
 
-    # database.py
     async def get_free_requests(self, user_id: int) -> int:
-        # Убрали вызов refresh_monthly_free
         row = await self._fetchone(
             "SELECT free_requests_left FROM users WHERE user_id = ?", (user_id,)
         )
         return int(row["free_requests_left"]) if row else 0
 
     async def spend_one_free(self, user_id: int) -> bool:
-        async with self._lock:
+        async with self.lock:
             async with self.conn.execute(
                 "SELECT free_requests_left FROM users WHERE user_id = ?", (user_id,)
             ) as cur:
@@ -246,12 +260,11 @@ class Database:
             await self.conn.commit()
             return True
 
-            # database.py
     async def get_users_for_monthly_bonus(self, current_month: str) -> list[aiosqlite.Row]:
         """Возвращает пользователей, которым еще не отправляли бонус в этом месяце."""
         return await self._fetchall(
             "SELECT user_id FROM users WHERE is_banned = 0 AND free_reset_month != ?",
-            (current_month,)
+            (current_month,),
         )
 
     async def mark_monthly_bonus_sent(self, user_id: int, current_month: str) -> None:
@@ -275,7 +288,7 @@ class Database:
         )
 
     async def spend_credits(self, user_id: int, amount: int) -> bool:
-        async with self._lock:
+        async with self.lock:
             async with self.conn.execute(
                 "SELECT credits FROM users WHERE user_id = ?", (user_id,)
             ) as cur:
@@ -437,7 +450,7 @@ class Database:
     async def activate_promocode(
         self, user_id: int, code: str
     ) -> tuple[bool, str, int]:
-        async with self._lock:
+        async with self.lock:
             async with self.conn.execute(
                 "SELECT * FROM promocodes WHERE code = ?", (code,)
             ) as cur:
