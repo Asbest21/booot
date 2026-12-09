@@ -7,6 +7,8 @@ from typing import Any, Optional
 import aiosqlite
 
 from config import settings
+from pathlib import Path
+
 
 
 SCHEMA = """
@@ -80,9 +82,10 @@ def _current_month() -> str:
 
 class Database:
     def __init__(self, path: str | None = None) -> None:
-        self.path = path or settings.db_path
-        self._conn: Optional[aiosqlite.Connection] = None
-        self._lock = asyncio.Lock()
+        # Принудительно сохраняем в постоянный каталог Bothost
+        data_dir = Path("/app/data")
+        data_dir.mkdir(parents=True, exist_ok=True)
+        self.path = path or str(data_dir / "bot.db")
 
     async def connect(self) -> None:
         self._conn = await aiosqlite.connect(self.path)
