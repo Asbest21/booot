@@ -100,12 +100,9 @@ async def main() -> None:
     logger.info("Инициализация базы данных…")
     await db.connect()
 
-    )
-
     bot = Bot(
         token=settings.bot_token,
         default=DefaultBotProperties(parse_mode=ParseMode.HTML),
-        session=session,
     )
 
     dp = Dispatcher(storage=MemoryStorage())
