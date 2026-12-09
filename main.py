@@ -101,9 +101,9 @@ async def main() -> None:
     await db.connect()
 
     bot = Bot(
-        token=settings.bot_token,
-        default=DefaultBotProperties(parse_mode=ParseMode.HTML),
-    )
+    token=settings.bot_token,
+    default=DefaultBotProperties(parse_mode=ParseMode.HTML),
+)
 
     dp = Dispatcher(storage=MemoryStorage())
 
