@@ -84,7 +84,7 @@ class Database:
         # Принудительно сохраняем в постоянный каталог Bothost
         data_dir = Path("/app/data")
         data_dir.mkdir(parents=True, exist_ok=True)
-        self.path = path or str(data_dir / "bot.db")
+        self.path = path or str(data_dir / "propis.db")
 
         # Соединение и лок создаются в connect(), чтобы избежать привязки
         # asyncio.Lock к event loop на этапе импорта модуля.
