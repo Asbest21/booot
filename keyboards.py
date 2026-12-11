@@ -70,9 +70,9 @@ def mode_kb(current_mode: str) -> InlineKeyboardMarkup:
 # ─────────────────────────────────────────────────────────────
 def buy_packages_kb() -> InlineKeyboardMarkup:
     kb = InlineKeyboardBuilder()
-    kb.button(text="⭐ 100 кредитов — 50 Stars", callback_data="buy:100")
-    kb.button(text="🌟 350 кредитов — 150 Stars", callback_data="buy:350")
-    kb.button(text="👑 1000 кредитов — 350 Stars", callback_data="buy:1000")
+    kb.button(text="⭐ 100 кредитов — 30 Stars", callback_data="buy:100")
+    kb.button(text="🌟 350 кредитов — 80 Stars", callback_data="buy:350")
+    kb.button(text="👑 1000 кредитов — 160 Stars", callback_data="buy:1000")
     kb.adjust(1)
     return kb.as_markup()
 
