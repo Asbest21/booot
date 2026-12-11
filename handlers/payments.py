@@ -33,6 +33,8 @@ def _find_package(credits: int) -> tuple[int, int, str] | None:
 
 def _packages_text(credits: int, free_left: int) -> str:
     lines = ["💎 <b>Баланс и тарифы</b>\n"]
+    lines.append("🔥 Акция запуска: -50% на все пакеты для первых 100 пользователей!")
+    lines.append("")
     
     # 1. Баланс
     lines.append(f"💰 Ваш баланс: <b>{credits}</b> кредитов.")
