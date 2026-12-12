@@ -264,7 +264,7 @@ async def cmd_paysupport(message: Message) -> None:
         "💳 <b>Поддержка по платежам</b>\n\n"
         "Все покупки в боте «Пропись» проходят через Telegram Stars.\n"
         "Если возникли проблемы — напишите администратору: "
-        f"<code>{settings.admin_id}</code>\n\n"
+        f"@propissupport\n\n"
         "Укажите: ваш Telegram ID, время платежа и сумму.",
         parse_mode="HTML",
     )
