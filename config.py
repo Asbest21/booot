@@ -25,7 +25,7 @@ class Settings(BaseSettings):
     enable_web_search: bool = True
 
     db_path: str = "propis.db"
-    history_limit: int = 20
+    history_limit: int = 7
 
 
 settings = Settings()
@@ -40,7 +40,7 @@ STARS_PACKAGES: list[tuple[int, int, str]] = [
 
 # ─── Стоимость запросов ───
 COST_FAST_SEARCH = 4      # Fast + поиск (было 2)
-COST_FAST_PLAIN = 2       # Fast без поиска
+COST_FAST_PLAIN = 4      # Fast без поиска
 COST_PRO = 10             # Pro (было 6)
 
 # ─── Ограничения ───
