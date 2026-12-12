@@ -362,7 +362,7 @@ class Database:
             (chat_id, user_id, role, content, _now()),
         )
 
-    async def get_history(self, chat_id: int, limit: int = 20) -> list[aiosqlite.Row]:
+    async def get_history(self, chat_id: int, limit: int = 10) -> list[aiosqlite.Row]:
         rows = await self._fetchall(
             """
             SELECT role, content FROM messages_history
