@@ -1,7 +1,10 @@
+
+python
 from __future__ import annotations
 
+from urllib.parse import quote
+
 from aiogram.types import (
-    InlineKeyboardButton,
     InlineKeyboardMarkup,
     KeyboardButton,
     ReplyKeyboardMarkup,
@@ -25,7 +28,7 @@ def main_reply_kb() -> ReplyKeyboardMarkup:
     )
     kb.row(
         KeyboardButton(text="🧹 Очистить диалог"),
-        KeyboardButton(text="🎁 Промокод"),
+        KeyboardButton(text="👥 Реферальная программа"),
     )
     kb.row(
         KeyboardButton(text="ℹ️ Как пользоваться"),
@@ -41,8 +44,25 @@ def try_inline_kb() -> InlineKeyboardMarkup:
     kb.button(
         text="✨ Попробовать в любом чате",
         switch_inline_query="",
-        style="primary"
+        style="primary",
     )
+    return kb.as_markup()
+
+
+# ─────────────────────────────────────────────────────────────
+# Inline: поделиться реферальной ссылкой
+# ─────────────────────────────────────────────────────────────
+def referral_share_kb(ref_link: str) -> InlineKeyboardMarkup:
+    share_text = (
+        "🔥 Попробуй Пропись — умный ИИ (GPT и Claude) прямо в любом чате Telegram без добавления!\n"
+        "По моей ссылке тебе сразу дадут +4 бонусных кредита 🎁"
+    )
+    share_url = (
+        f"https://t.me/share/url?url={quote(ref_link, safe='')}"
+        f"&text={quote(share_text, safe='')}"
+    )
+    kb = InlineKeyboardBuilder()
+    kb.button(text="📤 Отправить ссылку другу", url=share_url)
     return kb.as_markup()
 
 
@@ -65,6 +85,7 @@ def mode_kb(current_mode: str) -> InlineKeyboardMarkup:
     kb.adjust(1)
     return kb.as_markup()
 
+
 # ─────────────────────────────────────────────────────────────
 # Inline: покупка пакетов Stars
 # ─────────────────────────────────────────────────────────────
@@ -78,17 +99,16 @@ def buy_packages_kb() -> InlineKeyboardMarkup:
 
 
 # ─────────────────────────────────────────────────────────────
-# Inline: главное меню админки
+# Inline: главное меню админки (без промокодов)
 # ─────────────────────────────────────────────────────────────
 def admin_main_kb() -> InlineKeyboardMarkup:
     kb = InlineKeyboardBuilder()
     kb.button(text="📊 Статистика", callback_data="admin:stats")
     kb.button(text="👤 Найти пользователя", callback_data="admin:find_user")
-    kb.button(text="🎁 Промокоды", callback_data="admin:promo_menu")
     kb.button(text="📢 Рассылка", callback_data="admin:broadcast")
     kb.button(text="🛠 Техработы", callback_data="admin:maintenance")
     kb.button(text="🔝 Топ чатов", callback_data="admin:top_chats")
-    kb.adjust(2, 2, 2)
+    kb.adjust(2, 2, 1)
     return kb.as_markup()
 
 
@@ -114,18 +134,6 @@ def admin_user_kb(
     )
     kb.button(text="⬅️ Назад в админку", callback_data="admin:main")
     kb.adjust(2, 2, 1, 1)
-    return kb.as_markup()
-
-
-# ─────────────────────────────────────────────────────────────
-# Inline: меню промокодов (админ)
-# ─────────────────────────────────────────────────────────────
-def admin_promo_menu_kb() -> InlineKeyboardMarkup:
-    kb = InlineKeyboardBuilder()
-    kb.button(text="➕ Создать промокод", callback_data="admin:promo_create")
-    kb.button(text="📋 Список промокодов", callback_data="admin:promo_list")
-    kb.button(text="⬅️ Назад в админку", callback_data="admin:main")
-    kb.adjust(2, 1)
     return kb.as_markup()
 
 
