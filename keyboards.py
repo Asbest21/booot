@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from urllib.parse import quote
+from urllib.parse import urlencode
 
 from aiogram.types import (
     InlineKeyboardMarkup,
@@ -10,6 +10,7 @@ from aiogram.types import (
 from aiogram.utils.keyboard import InlineKeyboardBuilder, ReplyKeyboardBuilder
 
 from config import settings
+
 
 
 BOT_LINK = f"https://t.me{settings.bot_username}"
@@ -47,10 +48,8 @@ def referral_share_kb(ref_link: str) -> InlineKeyboardMarkup:
         "🔥 Попробуй Пропись — умный ИИ (GPT и Claude) прямо в любом чате Telegram без добавления!\n"
         "По моей ссылке тебе сразу дадут +4 бонусных кредита 🎁"
     )
-    share_url = (
-        f"https://t.me{quote(ref_link, safe='')}"
-        f"&text={quote(share_text, safe='')}"
-    )
+    query = urlencode({"url": ref_link, "text": share_text})
+    share_url = "https://" + "t.me/share/url?" + query
     kb = InlineKeyboardBuilder()
     kb.button(text="📤 Отправить ссылку другу", url=share_url)
     return kb.as_markup()
