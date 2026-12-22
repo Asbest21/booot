@@ -373,10 +373,11 @@ async def handle_private_text(message: Message) -> None:
         "🧠 Режим ИИ",
         "💎 Баланс и тарифы",
         "🧹 Очистить диалог",
-        "🎁 Промокод",
+        "👥 Реферальная программа",
         "ℹ️ Как пользоваться",
     }:
         return
+
 
     await _ensure_user(message)
     await _process_private_query(message)
