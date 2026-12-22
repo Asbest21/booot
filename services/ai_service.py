@@ -57,12 +57,13 @@ class AIServiceResponseError(AIServiceError):
 
 class AIService:
     def __init__(self) -> None:
-        self._client = AsyncOpenAI(
+                self._client = AsyncOpenAI(
             api_key=settings.polza_api_key,
             base_url=settings.polza_base_url,
-            timeout=60.0,
+            timeout=50.0,   # Лучше поставить чуть меньше INLINE_BG_TIMEOUT (55.0)
             max_retries=1,
         )
+
 
     @staticmethod
     def _server_tools() -> list[dict[str, Any]]:
