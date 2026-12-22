@@ -15,6 +15,7 @@ from config import settings
 BOT_LINK = f"https://t.me{settings.bot_username}"
 
 
+
 def main_reply_kb() -> ReplyKeyboardMarkup:
     kb = ReplyKeyboardBuilder()
     kb.row(
@@ -53,6 +54,7 @@ def referral_share_kb(ref_link: str) -> InlineKeyboardMarkup:
     kb = InlineKeyboardBuilder()
     kb.button(text="📤 Отправить ссылку другу", url=share_url)
     return kb.as_markup()
+
 
 def mode_kb(current_mode: str) -> InlineKeyboardMarkup:
     fast_mark = "✅ " if current_mode == "fast" else ""
