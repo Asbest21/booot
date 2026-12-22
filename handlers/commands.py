@@ -168,6 +168,7 @@ async def btn_referral(message: Message) -> None:
     invited_count, earned_credits = await db.get_referral_stats(user_id)
     ref_link = f"https://t.me{settings.bot_username}?start=ref_{user_id}"
 
+
     text = (
         "👥 <b>Реферальная программа</b>\n\n"
         "Приглашайте друзей в «Пропись» и зарабатывайте кредиты на запросы к ИИ:\n\n"
