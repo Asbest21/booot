@@ -166,7 +166,7 @@ async def btn_referral(message: Message) -> None:
     )
 
     invited_count, earned_credits = await db.get_referral_stats(user_id)
-    ref_link = f"https://t.me{settings.bot_username}?start=ref_{user_id}"
+    ref_link = "https://" + f"t.me/{settings.bot_username}?start=ref_{user_id}"
 
 
     text = (
