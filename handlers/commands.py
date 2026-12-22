@@ -26,7 +26,6 @@ from keyboards import (
     try_inline_kb,
 )
 
-
 logger = logging.getLogger(__name__)
 
 router = Router(name="commands")
@@ -154,11 +153,6 @@ async def _send_buy_menu(message: Message) -> None:
         reply_markup=buy_packages_kb(),
         parse_mode="HTML",
     )
-
-
-# ─────────────────────────────────────────────────────────────
-# Реферальная программа
-# ─────────────────────────────────────────────────────────────
 @router.message(F.text == "👥 Реферальная программа")
 async def btn_referral(message: Message) -> None:
     if message.from_user is None:
@@ -194,9 +188,6 @@ async def btn_referral(message: Message) -> None:
     )
 
 
-# ─────────────────────────────────────────────────────────────
-# Режим ИИ
-# ─────────────────────────────────────────────────────────────
 @router.message(F.text == "🧠 Режим ИИ")
 async def btn_mode(message: Message) -> None:
     if message.from_user is None:
@@ -283,3 +274,71 @@ async def btn_help(message: Message) -> None:
         "🧹 <b>Прочее</b>\n"
         "• «🧹 Очистить диалог» — сбросить контекст\n"
         "• «🧠 Режим ИИ» — переключить модель\n"
+        "• «👥 Реферальная программа» — пригласить друга и получить бонусы"
+    )
+    await message.answer(text, parse_mode="HTML", disable_web_page_preview=True)
+
+
+@router.message(Command("help"))
+async def cmd_help(message: Message) -> None:
+    await btn_help(message)
+
+
+@router.message(Command("paysupport"))
+async def cmd_paysupport(message: Message) -> None:
+    await message.answer(
+        "💳 <b>Поддержка по платежам</b>\n\n"
+        "Все покупки в боте «Пропись» проходят через Telegram Stars.\n"
+        "Если возникли проблемы — напишите администратору: "
+        f"@propissupport\n\n"
+        "Укажите: ваш Telegram ID, время платежа и сумму.",
+        parse_mode="HTML",
+    )
+
+
+@router.message(Command("reset"))
+async def cmd_reset(message: Message) -> None:
+    if message.from_user is None:
+        return
+    await db.clear_history(message.from_user.id)
+    await message.answer("🧹 История диалога очищена.")
+
+
+@router.message(F.text.startswith("/"))
+async def unknown_command(message: Message) -> None:
+    if message.chat.type != "private":
+        return
+    await message.answer(
+        "🤔 Неизвестная команда. Используйте кнопки ниже или отправьте вопрос.",
+        reply_markup=main_reply_kb(),
+    )
+
+
+@router.callback_query(F.data == "claim_monthly_bonus")
+async def cb_claim_monthly_bonus(callback: CallbackQuery) -> None:
+    if callback.from_user is None:
+        return
+
+    user_id = callback.from_user.id
+    row = await db.get_user(user_id)
+    current_month = datetime.now(timezone.utc).strftime("%Y-%m")
+
+    if row and row["free_reset_month"] == current_month:
+        await callback.answer("Вы уже забрали бесплатные запросы в этом месяце!", show_alert=True)
+        return
+
+    await db._execute(
+        "UPDATE users SET free_requests_left = 3, free_reset_month = ? WHERE user_id = ?",
+        (current_month, user_id),
+    )
+
+    try:
+        await callback.message.edit_text(
+            "✅ Вы успешно забрали 3 бесплатных запроса на этот месяц!\n"
+            "Они работают только в режиме ⚡ Быстрый GPT.",
+            reply_markup=None,
+        )
+    except Exception:
+        pass
+
+    await callback.answer("🎁 +3 бесплатных запроса!")
