@@ -128,8 +128,10 @@ async def main() -> None:
                 "callback_query",
                 "pre_checkout_query",
                 "inline_query",
+                "chosen_inline_result",  # <-- ДОБАВЛЕНО
             ],
         )
+
     finally:
         await db.close()
         await bot.session.close()
