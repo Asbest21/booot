@@ -146,14 +146,49 @@ async def _ensure_user(message: Message) -> None:
     )
 
 
+# Добавьте ChosenInlineResult в импорты из aiogram.types в начале файла:
+from aiogram.types import (
+    CallbackQuery,
+    ChosenInlineResult,
+    InlineKeyboardButton,
+    InlineKeyboardMarkup,
+    InlineQuery,
+    InlineQueryResultArticle,
+    InputTextMessageContent,
+    Message,
+)
+
+# Хранилище текстов запросов по короткому ключу, т.к. result_id ограничен 64 байтами
+_pending_inline_queries: dict[str, str] = {}
+INLINE_BG_TIMEOUT = 55.0
+
+
+def _inline_placeholder_kb() -> InlineKeyboardMarkup:
+    # Обязательна хотя бы одна кнопка, чтобы Telegram выдал inline_message_id
+    return InlineKeyboardMarkup(
+        inline_keyboard=[
+            [
+                InlineKeyboardButton(
+                    text="⏳ Генерирую ответ…",
+                    callback_data="inline:wait",
+                )
+            ]
+        ]
+    )
+
+
+@router.callback_query(F.data == "inline:wait")
+async def cb_inline_wait(callback: CallbackQuery) -> None:
+    await callback.answer("Нейросеть ещё формирует ответ, подождите пару секунд…", show_alert=False)
+
+
 # ─────────────────────────────────────────────────────────────
-# INLINE-РЕЖИМ
+# INLINE-РЕЖИМ (Шаг 1: мгновенная карточка без ожидания ИИ)
 # ─────────────────────────────────────────────────────────────
 @router.inline_query()
 async def handle_inline_query(inline_query: InlineQuery) -> None:
     user_id = inline_query.from_user.id
     query_text = (inline_query.query or "").strip()
-    now = time.monotonic()
 
     if len(query_text) < MIN_INLINE_QUERY_LEN:
         await inline_query.answer(
@@ -190,54 +225,79 @@ async def handle_inline_query(inline_query: InlineQuery) -> None:
         )
         return
 
-    _last_query_time[user_id] = now
-    _last_query_text[user_id] = query_text
-    await asyncio.sleep(INLINE_DEBOUNCE_SECONDS)
+    # Сохраняем полный текст запроса под уникальным ID (до 64 символов)
+    req_id = f"q_{user_id}_{int(time.time() * 1000)}"
+    _pending_inline_queries[req_id] = query_text
+    # Очищаем старые записи, чтобы не утекала память
+    if len(_pending_inline_queries) > 2000:
+        oldest_key = next(iter(_pending_inline_queries))
+        _pending_inline_queries.pop(oldest_key, None)
 
-    if (
-        _last_query_time.get(user_id) != now
-        or _last_query_text.get(user_id) != query_text
-    ):
+    preview = query_text.replace("\n", " ")[:80]
+
+    try:
+        await inline_query.answer(
+            results=[
+                InlineQueryResultArticle(
+                    id=req_id,
+                    title=f"✨ Спросить: {preview}",
+                    description="Нажмите, чтобы отправить вопрос и получить ответ ИИ",
+                    input_message_content=InputTextMessageContent(
+                        message_text=f"❓ <b>Запрос:</b> {query_text}\n\n⏳ <i>Пропись думает…</i>",
+                        parse_mode="HTML",
+                    ),
+                    reply_markup=_inline_placeholder_kb(),
+                )
+            ],
+            cache_time=0,
+            is_personal=True,
+        )
+    except Exception:
+        logger.warning("Failed to answer inline_query for user %s", user_id)
+
+
+# ─────────────────────────────────────────────────────────────
+# INLINE-РЕЖИМ (Шаг 2: фоновая генерация и редактирование)
+# ─────────────────────────────────────────────────────────────
+@router.chosen_inline_result()
+async def handle_chosen_inline_result(chosen: ChosenInlineResult) -> None:
+    req_id = chosen.result_id
+    inline_msg_id = chosen.inline_message_id
+    user_id = chosen.from_user.id
+
+    # Игнорируем системные заглушки (hint-short, too-long и т.д.)
+    if not req_id.startswith("q_") or not inline_msg_id:
         return
+
+    query_text = _pending_inline_queries.pop(req_id, None) or (chosen.query or "").strip()
+    if not query_text:
+        return
+
+    async def _edit_result(new_text: str, reply_markup: InlineKeyboardMarkup | None = None) -> None:
+        # Ограничение Telegram на длину одного сообщения — 4096 символов
+        safe_text = new_text[:4090]
+        try:
+            await chosen.bot.edit_message_text(
+                inline_message_id=inline_msg_id,
+                text=safe_text,
+                parse_mode=None,
+                reply_markup=reply_markup,
+            )
+        except Exception:
+            logger.exception("Failed to edit inline message %s", inline_msg_id)
 
     await db.get_or_create_user(
         user_id,
-        inline_query.from_user.username,
-        inline_query.from_user.full_name or "друг",
+        chosen.from_user.username,
+        chosen.from_user.full_name or "друг",
     )
 
     if await db.is_banned(user_id):
-        await inline_query.answer(
-            results=[
-                InlineQueryResultArticle(
-                    id="banned",
-                    title="🚫 Доступ ограничен",
-                    description="Обратитесь к администратору.",
-                    input_message_content=InputTextMessageContent(
-                        message_text="🚫 Доступ к боту ограничен."
-                    ),
-                )
-            ],
-            cache_time=0,
-            is_personal=True,
-        )
+        await _edit_result("🚫 Доступ к боту ограничен.")
         return
 
     if await db.is_maintenance() and user_id != settings.admin_id:
-        await inline_query.answer(
-            results=[
-                InlineQueryResultArticle(
-                    id="maintenance",
-                    title="🛠 Техническое обновление",
-                    description="Пропись скоро вернётся!",
-                    input_message_content=InputTextMessageContent(
-                        message_text="🛠 Пропись на техническом обновлении, скоро вернёмся!"
-                    ),
-                )
-            ],
-            cache_time=0,
-            is_personal=True,
-        )
+        await _edit_result("🛠 Пропись на техническом обновлении, скоро вернёмся!")
         return
 
     mode = await db.get_mode(user_id)
@@ -246,31 +306,14 @@ async def handle_inline_query(inline_query: InlineQuery) -> None:
         mode = MODE_FAST
 
     cost = _cost_for_mode(mode, settings.enable_web_search)
-    # Inline не имеет истории, поэтому доплаты за контекст нет.
-
-    # Бесплатные запросы — только Fast
     free_left = await db.get_free_requests(user_id) if mode == MODE_FAST else 0
     credits = await db.get_credits(user_id)
 
     if free_left <= 0 and credits < cost:
-        await inline_query.answer(
-            results=[
-                InlineQueryResultArticle(
-                    id="no-credits",
-                    title="⚡ Недостаточно кредитов",
-                    description=f"Нужно {cost} кр., у вас {credits}. Нажмите «Пополнить баланс».",
-                    input_message_content=InputTextMessageContent(
-                        message_text=(
-                            f"💎 Недостаточно кредитов ({cost} кр.). "
-                            f"Пополните баланс в @{BOT_USERNAME}."
-                        )
-                    ),
-                )
-            ],
-            cache_time=0,
-            is_personal=True,
-            switch_pm_text="Пополнить баланс",
-            switch_pm_parameter="buy",
+        await _edit_result(
+            f"💎 Недостаточно кредитов ({cost} кр., у вас {credits}).\n"
+            f"Пополните баланс в @{BOT_USERNAME}.",
+            reply_markup=_topup_keyboard(),
         )
         return
 
@@ -284,118 +327,38 @@ async def handle_inline_query(inline_query: InlineQuery) -> None:
                 model=model,
                 is_group=True,
             ),
-            timeout=INLINE_AI_TIMEOUT,
+            timeout=INLINE_BG_TIMEOUT,
         )
     except asyncio.TimeoutError:
-        logger.warning("Inline AI timeout for user %s", user_id)
-        await inline_query.answer(
-            results=[
-                InlineQueryResultArticle(
-                    id="timeout",
-                    title="⏳ ИИ не успел ответить",
-                    description="Попробуйте ещё раз или упростите вопрос.",
-                    input_message_content=InputTextMessageContent(
-                        message_text="⏳ Сервис ИИ не успел ответить. Попробуйте ещё раз."
-                    ),
-                )
-            ],
-            cache_time=0,
-            is_personal=True,
-        )
+        logger.warning("Inline background AI timeout for user %s", user_id)
+        await _edit_result("⏳ ИИ думал слишком долго (более 55 сек). Попробуйте упростить вопрос.")
         return
     except AIServiceRateLimited:
-        await inline_query.answer(
-            results=[
-                InlineQueryResultArticle(
-                    id="rate-limited",
-                    title="⏳ Слишком много запросов",
-                    description="Попробуйте через пару секунд.",
-                    input_message_content=InputTextMessageContent(
-                        message_text="⏳ Слишком много запросов к ИИ. Попробуйте позже."
-                    ),
-                )
-            ],
-            cache_time=0,
-            is_personal=True,
-        )
+        await _edit_result("⏳ Слишком много запросов к ИИ. Попробуйте через пару секунд.")
         return
     except AIServiceUnavailable:
-        await inline_query.answer(
-            results=[
-                InlineQueryResultArticle(
-                    id="unavailable",
-                    title="🌐 Сервис недоступен",
-                    description="Попробуйте ещё раз чуть позже.",
-                    input_message_content=InputTextMessageContent(
-                        message_text="🌐 Сервис ИИ временно недоступен. Попробуйте позже."
-                    ),
-                )
-            ],
-            cache_time=0,
-            is_personal=True,
-        )
+        await _edit_result("🌐 Сервис ИИ временно недоступен. Попробуйте позже.")
         return
     except AIServiceError:
-        logger.exception("AI service error in inline mode")
-        await inline_query.answer(
-            results=[
-                InlineQueryResultArticle(
-                    id="ai-error",
-                    title="😔 Не удалось получить ответ",
-                    description="Попробуйте позже.",
-                    input_message_content=InputTextMessageContent(
-                        message_text="😔 Не удалось получить ответ. Попробуйте позже."
-                    ),
-                )
-            ],
-            cache_time=0,
-            is_personal=True,
-        )
+        logger.exception("AI service error in inline background mode")
+        await _edit_result("😔 Не удалось получить ответ от нейросети. Попробуйте позже.")
         return
 
-    # Списание: бесплатные только для Fast
+    # Списание баланса
     spent_free = False
     if mode == MODE_FAST:
         spent_free = await db.spend_one_free(user_id)
     if not spent_free:
         ok = await db.spend_credits(user_id, cost)
         if not ok:
-            await inline_query.answer(
-                results=[
-                    InlineQueryResultArticle(
-                        id="spend-fail",
-                        title="💎 Не хватило кредитов",
-                        description="Пополните и попробуйте снова.",
-                        input_message_content=InputTextMessageContent(
-                            message_text="💎 Не хватило кредитов на запрос."
-                        ),
-                    )
-                ],
-                cache_time=0,
-                is_personal=True,
-                switch_pm_text="Пополнить баланс",
-                switch_pm_parameter="buy",
+            await _edit_result(
+                "💎 Не хватило кредитов на запрос. Пополните баланс.",
+                reply_markup=_topup_keyboard(),
             )
             return
 
-    preview = answer.replace("\n", " ").strip()[:100]
-    full_text = answer
-
-    await inline_query.answer(
-        results=[
-            InlineQueryResultArticle(
-                id=f"answer-{inline_query.id[:16]}",
-                title="💡 Ответ Прописи (нажми, чтобы отправить)",
-                description=preview,
-                input_message_content=InputTextMessageContent(
-                    message_text=full_text,
-                    parse_mode=None,
-                ),
-            )
-        ],
-        cache_time=0,
-        is_personal=True,
-    )
+    # Убираем кнопку ожидания и выводим готовый ответ
+    await _edit_result(answer, reply_markup=None)
 
 
 # ─────────────────────────────────────────────────────────────
