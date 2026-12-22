@@ -1,5 +1,3 @@
-
-python
 from __future__ import annotations
 
 from urllib.parse import quote
@@ -14,12 +12,9 @@ from aiogram.utils.keyboard import InlineKeyboardBuilder, ReplyKeyboardBuilder
 from config import settings
 
 
-BOT_LINK = f"https://t.me/{settings.bot_username}"
+BOT_LINK = f"https://t.me{settings.bot_username}"
 
 
-# ─────────────────────────────────────────────────────────────
-# Reply-клавиатура (ЛС)
-# ─────────────────────────────────────────────────────────────
 def main_reply_kb() -> ReplyKeyboardMarkup:
     kb = ReplyKeyboardBuilder()
     kb.row(
@@ -36,9 +31,6 @@ def main_reply_kb() -> ReplyKeyboardMarkup:
     return kb.as_markup(resize_keyboard=True, is_persistent=True)
 
 
-# ─────────────────────────────────────────────────────────────
-# Inline: «Попробовать в любом чате» (switch_inline_query)
-# ─────────────────────────────────────────────────────────────
 def try_inline_kb() -> InlineKeyboardMarkup:
     kb = InlineKeyboardBuilder()
     kb.button(
@@ -49,26 +41,19 @@ def try_inline_kb() -> InlineKeyboardMarkup:
     return kb.as_markup()
 
 
-# ─────────────────────────────────────────────────────────────
-# Inline: поделиться реферальной ссылкой
-# ─────────────────────────────────────────────────────────────
 def referral_share_kb(ref_link: str) -> InlineKeyboardMarkup:
     share_text = (
         "🔥 Попробуй Пропись — умный ИИ (GPT и Claude) прямо в любом чате Telegram без добавления!\n"
         "По моей ссылке тебе сразу дадут +4 бонусных кредита 🎁"
     )
     share_url = (
-        f"https://t.me/share/url?url={quote(ref_link, safe='')}"
+        f"https://t.me{quote(ref_link, safe='')}"
         f"&text={quote(share_text, safe='')}"
     )
     kb = InlineKeyboardBuilder()
     kb.button(text="📤 Отправить ссылку другу", url=share_url)
     return kb.as_markup()
 
-
-# ─────────────────────────────────────────────────────────────
-# Inline: выбор режима ИИ
-# ─────────────────────────────────────────────────────────────
 def mode_kb(current_mode: str) -> InlineKeyboardMarkup:
     fast_mark = "✅ " if current_mode == "fast" else ""
     pro_mark = "✅ " if current_mode == "pro" else ""
@@ -86,9 +71,6 @@ def mode_kb(current_mode: str) -> InlineKeyboardMarkup:
     return kb.as_markup()
 
 
-# ─────────────────────────────────────────────────────────────
-# Inline: покупка пакетов Stars
-# ─────────────────────────────────────────────────────────────
 def buy_packages_kb() -> InlineKeyboardMarkup:
     kb = InlineKeyboardBuilder()
     kb.button(text="⭐ 100 кредитов — 30 Stars", callback_data="buy:100")
@@ -98,9 +80,6 @@ def buy_packages_kb() -> InlineKeyboardMarkup:
     return kb.as_markup()
 
 
-# ─────────────────────────────────────────────────────────────
-# Inline: главное меню админки (без промокодов)
-# ─────────────────────────────────────────────────────────────
 def admin_main_kb() -> InlineKeyboardMarkup:
     kb = InlineKeyboardBuilder()
     kb.button(text="📊 Статистика", callback_data="admin:stats")
@@ -112,9 +91,6 @@ def admin_main_kb() -> InlineKeyboardMarkup:
     return kb.as_markup()
 
 
-# ─────────────────────────────────────────────────────────────
-# Inline: управление пользователем (админ)
-# ─────────────────────────────────────────────────────────────
 def admin_user_kb(
     user_id: int,
     is_banned: bool,
@@ -137,9 +113,6 @@ def admin_user_kb(
     return kb.as_markup()
 
 
-# ─────────────────────────────────────────────────────────────
-# Inline: подтверждение рассылки (админ)
-# ─────────────────────────────────────────────────────────────
 def admin_broadcast_confirm_kb() -> InlineKeyboardMarkup:
     kb = InlineKeyboardBuilder()
     kb.button(text="✅ Отправить", callback_data="admin:broadcast_send")
@@ -148,9 +121,6 @@ def admin_broadcast_confirm_kb() -> InlineKeyboardMarkup:
     return kb.as_markup()
 
 
-# ─────────────────────────────────────────────────────────────
-# Inline: универсальная «Отмена» для FSM
-# ─────────────────────────────────────────────────────────────
 def cancel_kb(callback_data: str = "fsm:cancel") -> InlineKeyboardMarkup:
     kb = InlineKeyboardBuilder()
     kb.button(text="❌ Отмена", callback_data=callback_data)
