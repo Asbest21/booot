@@ -15,11 +15,9 @@ from database import db
 from keyboards import (
     admin_broadcast_confirm_kb,
     admin_main_kb,
-    admin_promo_menu_kb,
     admin_user_kb,
     cancel_kb,
 )
-
 
 logger = logging.getLogger(__name__)
 
@@ -28,9 +26,6 @@ router = Router(name="admin")
 ADMIN_ID = settings.admin_id
 
 
-# ─────────────────────────────────────────────────────────────
-# FSM-состояния
-# ─────────────────────────────────────────────────────────────
 class AdminFindUser(StatesGroup):
     waiting_query = State()
 
@@ -44,22 +39,10 @@ class AdminBroadcast(StatesGroup):
     waiting_confirm = State()
 
 
-class AdminCreatePromo(StatesGroup):
-    waiting_code = State()
-    waiting_credits = State()
-    waiting_max_uses = State()
-
-
-# ─────────────────────────────────────────────────────────────
-# Guard: только админ
-# ─────────────────────────────────────────────────────────────
 def _is_admin(user_id: int | None) -> bool:
     return user_id == ADMIN_ID
 
 
-# ─────────────────────────────────────────────────────────────
-# /admin
-# ─────────────────────────────────────────────────────────────
 @router.message(Command("admin"))
 async def cmd_admin(message: Message, state: FSMContext) -> None:
     if message.from_user is None or not _is_admin(message.from_user.id):
@@ -93,9 +76,6 @@ async def cb_admin_main(callback: CallbackQuery, state: FSMContext) -> None:
     await callback.answer()
 
 
-# ─────────────────────────────────────────────────────────────
-# Утилита для безопасного edit/callback
-# ─────────────────────────────────────────────────────────────
 async def _safe_edit(callback: CallbackQuery, text: str, **kwargs) -> None:
     try:
         await callback.message.edit_text(text, **kwargs)
@@ -103,9 +83,6 @@ async def _safe_edit(callback: CallbackQuery, text: str, **kwargs) -> None:
         await callback.message.answer(text, **kwargs)
 
 
-# ═════════════════════════════════════════════════════════════
-# 📊 СТАТИСТИКА
-# ═════════════════════════════════════════════════════════════
 @router.callback_query(F.data == "admin:stats")
 async def cb_admin_stats(callback: CallbackQuery) -> None:
     if not _is_admin(callback.from_user.id):
@@ -114,7 +91,6 @@ async def cb_admin_stats(callback: CallbackQuery) -> None:
 
     stats = await db.stats()
 
-    # Данные за 24ч по Stars и новым юзерам
     since_iso = (datetime.utcnow() - timedelta(hours=24)).isoformat(timespec="seconds")
 
     new_24h_row = await db._fetchone(
@@ -168,9 +144,6 @@ async def cb_admin_stats(callback: CallbackQuery) -> None:
     await callback.answer()
 
 
-# ═════════════════════════════════════════════════════════════
-# 👤 УПРАВЛЕНИЕ ЮЗЕРОМ
-# ═════════════════════════════════════════════════════════════
 @router.callback_query(F.data == "admin:find_user")
 async def cb_admin_find_user(callback: CallbackQuery, state: FSMContext) -> None:
     if not _is_admin(callback.from_user.id):
@@ -229,6 +202,7 @@ async def _send_user_card(target: Message, row) -> None:
     has_pro = bool(row["has_pro"])
     banned = bool(row["is_banned"])
     mode = row["mode"]
+    invited_count, ref_earned = await db.get_referral_stats(user_id)
 
     text = (
         f"👤 <b>Карточка пользователя</b>\n\n"
@@ -238,6 +212,7 @@ async def _send_user_card(target: Message, row) -> None:
         f"💰 Баланс: <b>{credits}</b> кредитов\n"
         f"📉 Потрачено кредитов: <b>{spent}</b>\n"
         f"⭐ Куплено Stars: <b>{stars}</b>\n"
+        f"👥 Рефералов: <b>{invited_count}</b> (заработано <b>{ref_earned}</b> кр.)\n"
         f"🧠 Режим: <b>{mode}</b>\n"
         f"🚀 Pro-доступ: <b>{'включён' if has_pro else 'выключен'}</b>\n"
         f"🚫 Статус: <b>{'забанен' if banned else 'активен'}</b>"
@@ -248,9 +223,6 @@ async def _send_user_card(target: Message, row) -> None:
         reply_markup=admin_user_kb(user_id, banned, has_pro),
         parse_mode="HTML",
     )
-
-
-# ─── Кнопки управления юзером ───
 @router.callback_query(F.data.startswith("admin:add_credits:"))
 async def cb_admin_add_credits(callback: CallbackQuery, state: FSMContext) -> None:
     if not _is_admin(callback.from_user.id):
@@ -340,9 +312,6 @@ async def cb_admin_toggle_pro(callback: CallbackQuery) -> None:
         await _send_user_card(callback.message, row)
 
 
-# ═════════════════════════════════════════════════════════════
-# 📢 РАССЫЛКА
-# ═════════════════════════════════════════════════════════════
 @router.callback_query(F.data == "admin:broadcast")
 async def cb_admin_broadcast(callback: CallbackQuery, state: FSMContext) -> None:
     if not _is_admin(callback.from_user.id):
@@ -476,155 +445,6 @@ async def cb_admin_broadcast_send(
     await callback.answer("Готово")
 
 
-# ═════════════════════════════════════════════════════════════
-# 🎁 ПРОМОКОДЫ
-# ═════════════════════════════════════════════════════════════
-@router.callback_query(F.data == "admin:promo_menu")
-async def cb_admin_promo_menu(callback: CallbackQuery, state: FSMContext) -> None:
-    if not _is_admin(callback.from_user.id):
-        await callback.answer("Нет доступа.", show_alert=True)
-        return
-    await state.clear()
-    await _safe_edit(
-        callback,
-        "🎁 <b>Промокоды</b>\n\nВыберите действие:",
-        reply_markup=admin_promo_menu_kb(),
-        parse_mode="HTML",
-    )
-    await callback.answer()
-
-
-@router.callback_query(F.data == "admin:promo_create")
-async def cb_admin_promo_create(callback: CallbackQuery, state: FSMContext) -> None:
-    if not _is_admin(callback.from_user.id):
-        await callback.answer("Нет доступа.", show_alert=True)
-        return
-    await state.set_state(AdminCreatePromo.waiting_code)
-    await _safe_edit(
-        callback,
-        "🎁 <b>Создание промокода</b>\n\nШаг 1/3: отправьте код промокода "
-        "(латиница/цифры, без пробелов):",
-        reply_markup=cancel_kb("admin:promo_menu"),
-        parse_mode="HTML",
-    )
-    await callback.answer()
-
-
-@router.message(AdminCreatePromo.waiting_code)
-async def admin_promo_code(message: Message, state: FSMContext) -> None:
-    if message.from_user is None or not _is_admin(message.from_user.id):
-        return
-    if not message.text:
-        await message.answer("Пришлите текстовый код.")
-        return
-    code = message.text.strip()
-    if not code or " " in code or len(code) > 64:
-        await message.answer(
-            "❌ Код должен быть без пробелов и до 64 символов. Попробуйте ещё раз.",
-            reply_markup=cancel_kb("admin:promo_menu"),
-        )
-        return
-
-    existing = await db.get_promocode(code)
-    if existing:
-        await message.answer(
-            "❌ Такой промокод уже существует. Отправьте другой код."
-        )
-        return
-
-    await state.update_data(code=code)
-    await state.set_state(AdminCreatePromo.waiting_credits)
-    await message.answer(
-        "Шаг 2/3: сколько кредитов начислять по промокоду?",
-        reply_markup=cancel_kb("admin:promo_menu"),
-    )
-
-
-@router.message(AdminCreatePromo.waiting_credits)
-async def admin_promo_credits(message: Message, state: FSMContext) -> None:
-    if message.from_user is None or not _is_admin(message.from_user.id):
-        return
-    if not message.text or not message.text.strip().isdigit():
-        await message.answer("❌ Введите положительное целое число кредитов.")
-        return
-    credits = int(message.text.strip())
-    if credits <= 0 or credits > 100_000:
-        await message.answer("❌ Кредитов должно быть от 1 до 100000.")
-        return
-    await state.update_data(credits=credits)
-    await state.set_state(AdminCreatePromo.waiting_max_uses)
-    await message.answer(
-        "Шаг 3/3: лимит использований?",
-        reply_markup=cancel_kb("admin:promo_menu"),
-    )
-
-
-@router.message(AdminCreatePromo.waiting_max_uses)
-async def admin_promo_max_uses(message: Message, state: FSMContext) -> None:
-    if message.from_user is None or not _is_admin(message.from_user.id):
-        return
-    if not message.text or not message.text.strip().isdigit():
-        await message.answer("❌ Введите положительное целое число использований.")
-        return
-    max_uses = int(message.text.strip())
-    if max_uses <= 0 or max_uses > 1_000_000:
-        await message.answer("❌ Лимит должен быть от 1 до 1 000 000.")
-        return
-
-    data = await state.get_data()
-    await state.clear()
-
-    code = data.get("code", "")
-    credits = int(data.get("credits", 0))
-
-    ok = await db.create_promocode(code, credits, max_uses)
-    if not ok:
-        await message.answer(
-            "❌ Не удалось создать промокод. Возможно, он уже существует.",
-            reply_markup=admin_main_kb(),
-        )
-        return
-
-    await message.answer(
-        f"✅ <b>Промокод создан</b>\n\n"
-        f"Код: <code>{code}</code>\n"
-        f"Кредитов: <b>{credits}</b>\n"
-        f"Лимит: <b>{max_uses}</b>",
-        parse_mode="HTML",
-        reply_markup=admin_main_kb(),
-    )
-
-
-@router.callback_query(F.data == "admin:promo_list")
-async def cb_admin_promo_list(callback: CallbackQuery) -> None:
-    if not _is_admin(callback.from_user.id):
-        await callback.answer("Нет доступа.", show_alert=True)
-        return
-
-    promos = await db.list_promocodes()
-    if not promos:
-        text = "🎁 <b>Промокоды</b>\n\nПока нет ни одного промокода."
-    else:
-        lines = ["🎁 <b>Промокоды</b>\n"]
-        for p in promos:
-            lines.append(
-                f"• <code>{p['code']}</code> — {p['credits']} кр., "
-                f"использован {p['used_count']}/{p['max_uses']}"
-            )
-        text = "\n".join(lines)
-
-    await _safe_edit(
-        callback,
-        text,
-        reply_markup=admin_promo_menu_kb(),
-        parse_mode="HTML",
-    )
-    await callback.answer()
-
-
-# ═════════════════════════════════════════════════════════════
-# 🛠 ТЕХРАБОТЫ
-# ═════════════════════════════════════════════════════════════
 @router.callback_query(F.data == "admin:maintenance")
 async def cb_admin_maintenance(callback: CallbackQuery) -> None:
     if not _is_admin(callback.from_user.id):
@@ -647,9 +467,6 @@ async def cb_admin_maintenance(callback: CallbackQuery) -> None:
     )
 
 
-# ═════════════════════════════════════════════════════════════
-# 🔝 ТОП ЧАТОВ (отдельная кнопка)
-# ═════════════════════════════════════════════════════════════
 @router.callback_query(F.data == "admin:top_chats")
 async def cb_admin_top_chats(callback: CallbackQuery) -> None:
     if not _is_admin(callback.from_user.id):
@@ -674,9 +491,6 @@ async def cb_admin_top_chats(callback: CallbackQuery) -> None:
     await callback.answer()
 
 
-# ═════════════════════════════════════════════════════════════
-# Универсальная отмена FSM
-# ═════════════════════════════════════════════════════════════
 @router.callback_query(F.data == "fsm:cancel")
 async def cb_fsm_cancel(callback: CallbackQuery, state: FSMContext) -> None:
     if not _is_admin(callback.from_user.id):
